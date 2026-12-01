@@ -10,33 +10,141 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AgentsRouteImport } from './routes/agents'
+import { Route as BenchmarksRouteImport } from './routes/benchmarks'
+import { Route as EvaluationRouteImport } from './routes/evaluation'
+import { Route as FailureAnalysisRouteImport } from './routes/failure-analysis'
+import { Route as ReportsRouteImport } from './routes/reports'
+import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as TrainingLabRouteImport } from './routes/training-lab'
+import { Route as TrajectoriesRouteImport } from './routes/trajectories'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AgentsRoute = AgentsRouteImport.update({
+  id: '/agents',
+  path: '/agents',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BenchmarksRoute = BenchmarksRouteImport.update({
+  id: '/benchmarks',
+  path: '/benchmarks',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EvaluationRoute = EvaluationRouteImport.update({
+  id: '/evaluation',
+  path: '/evaluation',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FailureAnalysisRoute = FailureAnalysisRouteImport.update({
+  id: '/failure-analysis',
+  path: '/failure-analysis',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReportsRoute = ReportsRouteImport.update({
+  id: '/reports',
+  path: '/reports',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TrainingLabRoute = TrainingLabRouteImport.update({
+  id: '/training-lab',
+  path: '/training-lab',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TrajectoriesRoute = TrajectoriesRouteImport.update({
+  id: '/trajectories',
+  path: '/trajectories',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/agents': typeof AgentsRoute
+  '/benchmarks': typeof BenchmarksRoute
+  '/evaluation': typeof EvaluationRoute
+  '/failure-analysis': typeof FailureAnalysisRoute
+  '/reports': typeof ReportsRoute
+  '/settings': typeof SettingsRoute
+  '/training-lab': typeof TrainingLabRoute
+  '/trajectories': typeof TrajectoriesRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/agents': typeof AgentsRoute
+  '/benchmarks': typeof BenchmarksRoute
+  '/evaluation': typeof EvaluationRoute
+  '/failure-analysis': typeof FailureAnalysisRoute
+  '/reports': typeof ReportsRoute
+  '/settings': typeof SettingsRoute
+  '/training-lab': typeof TrainingLabRoute
+  '/trajectories': typeof TrajectoriesRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/agents': typeof AgentsRoute
+  '/benchmarks': typeof BenchmarksRoute
+  '/evaluation': typeof EvaluationRoute
+  '/failure-analysis': typeof FailureAnalysisRoute
+  '/reports': typeof ReportsRoute
+  '/settings': typeof SettingsRoute
+  '/training-lab': typeof TrainingLabRoute
+  '/trajectories': typeof TrajectoriesRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/agents'
+    | '/benchmarks'
+    | '/evaluation'
+    | '/failure-analysis'
+    | '/reports'
+    | '/settings'
+    | '/training-lab'
+    | '/trajectories'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/agents'
+    | '/benchmarks'
+    | '/evaluation'
+    | '/failure-analysis'
+    | '/reports'
+    | '/settings'
+    | '/training-lab'
+    | '/trajectories'
+  id:
+    | '__root__'
+    | '/'
+    | '/agents'
+    | '/benchmarks'
+    | '/evaluation'
+    | '/failure-analysis'
+    | '/reports'
+    | '/settings'
+    | '/training-lab'
+    | '/trajectories'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AgentsRoute: typeof AgentsRoute
+  BenchmarksRoute: typeof BenchmarksRoute
+  EvaluationRoute: typeof EvaluationRoute
+  FailureAnalysisRoute: typeof FailureAnalysisRoute
+  ReportsRoute: typeof ReportsRoute
+  SettingsRoute: typeof SettingsRoute
+  TrainingLabRoute: typeof TrainingLabRoute
+  TrajectoriesRoute: typeof TrajectoriesRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +156,75 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/agents': {
+      id: '/agents'
+      path: '/agents'
+      fullPath: '/agents'
+      preLoaderRoute: typeof AgentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/benchmarks': {
+      id: '/benchmarks'
+      path: '/benchmarks'
+      fullPath: '/benchmarks'
+      preLoaderRoute: typeof BenchmarksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/evaluation': {
+      id: '/evaluation'
+      path: '/evaluation'
+      fullPath: '/evaluation'
+      preLoaderRoute: typeof EvaluationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/failure-analysis': {
+      id: '/failure-analysis'
+      path: '/failure-analysis'
+      fullPath: '/failure-analysis'
+      preLoaderRoute: typeof FailureAnalysisRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reports': {
+      id: '/reports'
+      path: '/reports'
+      fullPath: '/reports'
+      preLoaderRoute: typeof ReportsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/training-lab': {
+      id: '/training-lab'
+      path: '/training-lab'
+      fullPath: '/training-lab'
+      preLoaderRoute: typeof TrainingLabRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/trajectories': {
+      id: '/trajectories'
+      path: '/trajectories'
+      fullPath: '/trajectories'
+      preLoaderRoute: typeof TrajectoriesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AgentsRoute: AgentsRoute,
+  BenchmarksRoute: BenchmarksRoute,
+  EvaluationRoute: EvaluationRoute,
+  FailureAnalysisRoute: FailureAnalysisRoute,
+  ReportsRoute: ReportsRoute,
+  SettingsRoute: SettingsRoute,
+  TrainingLabRoute: TrainingLabRoute,
+  TrajectoriesRoute: TrajectoriesRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

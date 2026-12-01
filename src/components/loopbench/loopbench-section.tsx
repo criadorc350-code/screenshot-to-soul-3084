@@ -7,6 +7,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   BadgeCheck,
+  BookOpenCheck,
   Bot,
   Check,
   CheckCheck,
@@ -664,7 +665,7 @@ function Field({
   name: string;
   placeholder?: string;
   type?: string;
-  defaultValue?: string | number;
+  defaultValue?: string | number | undefined;
   wide?: boolean;
   required?: boolean;
 }) {
@@ -676,7 +677,7 @@ function Field({
   );
 }
 
-function AgentForm({ agent, onSubmit }: { agent?: AgentRecord; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
+function AgentForm({ agent, onSubmit }: { agent?: AgentRecord | undefined; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
   return (
     <form id="agent-form" onSubmit={onSubmit} className="lb-form-grid">
       <Field label="Agent name" name="name" placeholder="Support agent" defaultValue={agent?.name} required />
@@ -913,7 +914,7 @@ function TrainingView({
   onNewDataset,
 }: {
   datasets: TrainingDataset[];
-  currentDataset?: TrainingDataset;
+  currentDataset?: TrainingDataset | undefined;
   activeDataset: string;
   setActiveDataset: (id: string) => void;
   jobs: TrainingJob[];

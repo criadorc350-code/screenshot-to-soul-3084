@@ -31,7 +31,25 @@ export type LoopBenchPage =
   | "reports"
   | "settings";
 
-const navigationGroups = [
+type LoopBenchPath =
+  | "/"
+  | "/benchmarks"
+  | "/agents"
+  | "/trajectories"
+  | "/failure-analysis"
+  | "/training-lab"
+  | "/evaluation"
+  | "/reports"
+  | "/settings";
+
+type NavigationItem = {
+  label: string;
+  to: LoopBenchPath;
+  page: LoopBenchPage;
+  icon: typeof Gauge;
+};
+
+const navigationGroups: { label: string; items: NavigationItem[] }[] = [
   {
     label: "Evaluation",
     items: [
@@ -54,7 +72,15 @@ const navigationGroups = [
     label: "Workspace",
     items: [{ label: "Settings", to: "/settings", page: "settings", icon: Settings2 }],
   },
-] as const;
+];
+
+function getNavigationLabel(page: LoopBenchPage) {
+  for (const group of navigationGroups) {
+    const item = group.items.find((candidate) => candidate.page === page);
+    if (item) return item.label;
+  }
+  return "";
+}
 
 function DemoPill() {
   return (
@@ -157,7 +183,7 @@ export function LoopBenchShell({
             <span className="lb-breadcrumb">Workspace</span>
             <ChevronRight size={13} className="text-muted-foreground" aria-hidden="true" />
             <span className="text-xs font-medium text-foreground">
-              {navigationGroups.flatMap((group) => group.items).find((item) => item.page === activePage)?.label}
+              {getNavigationLabel(activePage)}
             </span>
           </div>
           <div className="lb-topbar-right">
