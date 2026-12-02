@@ -1,0 +1,48 @@
+# SFT — Qwen3-4B LoRA on LoopBench corrections (stage 1).
+# Based on Halo's examples/sft/qwen3/qwen3-4b-ultrachat-lora.yaml. Fits one 24 GB GPU with batch 1 x grad-acc 16.
+# Run inside the Halo container, from this repo's root:
+#   halo launch sft halo/configs/sft-qwen3-4b-loopbench-lora.yaml
+
+# --- Model ---
+model_name_or_path: Qwen/Qwen3-4B-Instruct-2507
+
+# --- Dataset (written by halo/scripts/convert_loopbench.py) ---
+dataset:
+- ./halo/data/sft.jsonl
+conversation_field: prompt
+assistant_message_template: "<|im_start|>assistant\n"
+test_size: 0.05
+
+# --- LoRA ---
+use_peft: true
+lora_r: 32
+lora_alpha: 64
+lora_target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+
+# --- Training ---
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 16
+num_train_epochs: 3.0
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 10
+
+# --- Sequence Length ---
+max_length: 2048
+packing: false
+
+# --- Output ---
+output_dir: checkpoints/sft-qwen3-4b-loopbench-lora
+eval_strategy: steps
+eval_steps: 25
+save_total_limit: 2
+save_only_model: true
+seed: 42
+
+# --- Logging ---
+logging_steps: 1
+logging_first_step: true
+report_to: none

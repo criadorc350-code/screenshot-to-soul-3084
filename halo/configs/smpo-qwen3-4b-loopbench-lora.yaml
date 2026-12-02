@@ -1,0 +1,54 @@
+# SMPO — Qwen3-4B LoRA on LoopBench failure/correction pairs (stage 2, reference-free preference).
+# chosen = reviewed correction, rejected = observed failure from LoopBench's failure analysis.
+# Based on Halo's examples/preference/qwen3_5/smpo-qwen3.5-9b-tulu3-prefmix.yaml.
+#   halo launch smpo halo/configs/smpo-qwen3-4b-loopbench-lora.yaml
+# To start from the SFT adapter, merge it first and point model_name_or_path at the merged checkpoint.
+
+# --- Model ---
+model_name_or_path: Qwen/Qwen3-4B-Instruct-2507
+attn_implementation: sdpa
+
+# --- Dataset ---
+dataset: ./halo/data/preference.jsonl
+test_size: 0.05
+
+# --- SMPO Hyperparameters ---
+beta: 1.0
+target_margin: 0.4
+initial_margin: 0.2
+chosen_sft_ratio: 0.75
+loss_type: smooth_lower_bound
+
+# --- LoRA ---
+use_peft: true
+lora_r: 32
+lora_alpha: 64
+lora_target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+
+# --- Training ---
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 8
+num_train_epochs: 2
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 2.0e-05
+lr_scheduler_type: cosine
+warmup_steps: 10
+
+# --- Sequence Lengths ---
+max_length: 2048
+max_prompt_length: 1024
+
+# --- Output ---
+output_dir: checkpoints/smpo-qwen3-4b-loopbench-lora
+eval_strategy: steps
+eval_steps: 25
+save_total_limit: 2
+save_only_model: true
+seed: 42
+
+# --- Logging ---
+logging_steps: 1
+logging_first_step: true
+report_to: none
