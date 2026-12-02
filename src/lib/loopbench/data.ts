@@ -47,6 +47,8 @@ export type TrainingJob = {
   status: "Queued" | "Running" | "Completed" | "Failed";
   updatedAt: string;
   demo: boolean;
+  previewEpoch?: number;
+  previewLoss?: number;
 };
 
 export type BenchmarkRun = {
@@ -305,6 +307,20 @@ export function parseTaskImport(value: unknown): Omit<BenchmarkTask, "id">[] {
   });
 }
 
+export function getExportableTrainingExamples(examples: TrainingExample[]) {
+  return examples.filter((example) => example.split === "training" && example.reviewStatus === "Reviewed");
+}
+
 export function toJsonLines(examples: TrainingExample[]) {
-  return examples.map((example) => JSON.stringify(example)).join("\n");
+  return getExportableTrainingExamples(examples)
+    .map((example) => JSON.stringify({
+      messages: [
+        {
+          role: "user",
+          content: `Task: ${example.task}\nFailure pattern: ${example.category}\nObserved incorrect behavior: ${example.incorrectBehavior}`,
+        },
+        { role: "assistant", content: example.desiredBehavior },
+      ],
+    }))
+    .join("\n");
 }

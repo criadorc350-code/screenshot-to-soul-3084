@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   Activity,
@@ -26,6 +26,7 @@ import {
   LoaderCircle,
   LockKeyhole,
   Plus,
+  RotateCcw,
   Search,
   ShieldAlert,
   SlidersHorizontal,
@@ -47,6 +48,7 @@ import {
   demoTasks,
   demoTrace,
   demoTrainingJobs,
+  getExportableTrainingExamples,
   getSampleMetrics,
   parseTaskImport,
   toJsonLines,
@@ -55,6 +57,7 @@ import {
   type BenchmarkTask,
   type FailureDiagnosis,
   type TrainingDataset,
+  type TrainingExample,
   type TrainingJob,
 } from "@/lib/loopbench/data";
 import { LoopBenchShell, type LoopBenchPage } from "@/components/loopbench/loopbench-shell";
@@ -72,6 +75,8 @@ const pageCopy: Record<LoopBenchPage, { eyebrow: string; title: string; descript
   reports: { eyebrow: "WORKSPACE / REPORTS", title: "Reports", description: "Export experiment context, methodology, outcomes, and limitations." },
   settings: { eyebrow: "WORKSPACE / SETTINGS", title: "Settings", description: "Review workspace data status and the Python training-service connection boundary." },
 };
+
+const LOCAL_WORKSPACE_KEY = "loopbench-local-workspace-v1";
 
 const importExample = JSON.stringify(
   [
@@ -318,7 +323,7 @@ function RunTable({ runs, compact = false }: { runs: BenchmarkRun[]; compact?: b
               <td>{run.agent}</td>
               <td><span className="lb-mono">{run.passed}/{run.total}</span><span className="ml-2 text-muted-foreground">{Math.round((run.passed / run.total) * 100)}%</span></td>
               {!compact ? <td className="lb-mono">{run.version}</td> : null}
-              <td><Status tone={run.status === "Completed" ? "success" : run.status === "Failed" ? "danger" : "warning"}>{run.demo ? "Sample" : run.status}</Status></td>
+      <td><Status tone={run.status === "Completed" ? "success" : run.status === "Failed" ? "danger" : "warning"}>{run.id.startsWith("preview-run") ? "Local preview" : run.demo ? "Sample" : run.status}</Status></td>
               <td className="whitespace-nowrap text-muted-foreground">{run.date}</td>
             </tr>
           ))}
@@ -353,6 +358,52 @@ export function LoopBenchSection({ page }: { page: LoopBenchPage }) {
   const [selectedDiagnosisIds, setSelectedDiagnosisIds] = useState<string[]>([]);
   const [activeTrainingTab, setActiveTrainingTab] = useState<"datasets" | "jobs">("datasets");
   const [showTrace, setShowTrace] = useState(false);
+  const [latestTrace, setLatestTrace] = useState(demoTrace);
+  const [workspaceLoaded, setWorkspaceLoaded] = useState(false);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(LOCAL_WORKSPACE_KEY);
+      if (raw) {
+        const parsed: unknown = JSON.parse(raw);
+        if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+          const saved = parsed as Record<string, unknown>;
+          if (Array.isArray(saved["tasks"])) setTasks(saved["tasks"] as BenchmarkTask[]);
+          if (Array.isArray(saved["agents"])) setAgents(saved["agents"] as AgentRecord[]);
+          if (Array.isArray(saved["projects"])) setProjects(saved["projects"] as typeof demoProjects);
+          if (Array.isArray(saved["runs"])) setRuns(saved["runs"] as BenchmarkRun[]);
+          if (Array.isArray(saved["diagnoses"])) setDiagnoses(saved["diagnoses"] as FailureDiagnosis[]);
+          if (Array.isArray(saved["datasets"])) setDatasets(saved["datasets"] as TrainingDataset[]);
+          if (Array.isArray(saved["jobs"])) setJobs(saved["jobs"] as TrainingJob[]);
+          if (typeof saved["activeDataset"] === "string") setActiveDataset(saved["activeDataset"]);
+          if (Array.isArray(saved["latestTrace"])) setLatestTrace(saved["latestTrace"] as typeof demoTrace);
+        }
+      }
+    } catch {
+      setNotice("Saved browser data could not be read. The sample workspace is available; reset it from Settings if needed.");
+    } finally {
+      setWorkspaceLoaded(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!workspaceLoaded) return;
+    try {
+      window.localStorage.setItem(LOCAL_WORKSPACE_KEY, JSON.stringify({
+        tasks,
+        agents,
+        projects,
+        runs,
+        diagnoses,
+        datasets,
+        jobs,
+        activeDataset,
+        latestTrace,
+      }));
+    } catch {
+      setNotice("This browser could not save more data. Export important datasets before continuing.");
+    }
+  }, [workspaceLoaded, tasks, agents, projects, runs, diagnoses, datasets, jobs, activeDataset, latestTrace]);
 
   const metrics = getSampleMetrics(demoResults);
   const currentDataset = datasets.find((dataset) => dataset.id === activeDataset) ?? datasets[0];
@@ -369,6 +420,20 @@ export function LoopBenchSection({ page }: { page: LoopBenchPage }) {
 
   function readFormValue(form: FormData, key: string) {
     return String(form.get(key) ?? "").trim();
+  }
+
+  function resetDemoData() {
+    setTasks(demoTasks);
+    setAgents(demoAgents);
+    setProjects([...demoProjects]);
+    setRuns(demoRuns);
+    setDiagnoses(demoDiagnoses);
+    setDatasets(demoDatasets);
+    setJobs(demoTrainingJobs);
+    setActiveDataset(demoDatasets[0]?.id ?? "");
+    setLatestTrace(demoTrace);
+    setSelectedDiagnosisIds([]);
+    setNotice("Sample workspace restored. Your local edits were replaced.");
   }
 
   function submitAgent(event: FormEvent<HTMLFormElement>) {
@@ -394,7 +459,7 @@ export function LoopBenchSection({ page }: { page: LoopBenchPage }) {
     setAgents((current) => agentEditId ? current.map((item) => item.id === agent.id ? agent : item) : [agent, ...current]);
     setAgentEditId(null);
     setModal(null);
-    showMessage("Saved in this demo view only. No endpoint was called and no credentials were stored.");
+    showMessage("Agent details saved in this browser. No endpoint was called and no credentials were stored.");
   }
 
   function submitTask(event: FormEvent<HTMLFormElement>) {
@@ -418,7 +483,7 @@ export function LoopBenchSection({ page }: { page: LoopBenchPage }) {
     };
     setTasks((current) => [task, ...current]);
     setModal(null);
-    showMessage(`Added to this demo view as ${task.evaluationSplit === "held_out" ? "held-out evaluation" : "training/diagnosis"} data. It is not persisted.`);
+    showMessage(`Task saved in this browser as ${task.evaluationSplit === "held_out" ? "held-out evaluation" : "training/diagnosis"} data.`);
   }
 
   function submitProject(event: FormEvent<HTMLFormElement>) {
@@ -431,7 +496,7 @@ export function LoopBenchSection({ page }: { page: LoopBenchPage }) {
     }
     setProjects((current) => [{ id: safeId("project"), name, tasks: 0, lastRun: "Not run" }, ...current]);
     setModal(null);
-    showMessage("Created a demo-only project row. It is not persisted to the workspace.");
+    showMessage("Project saved in this browser.");
   }
 
   function submitImport(event: FormEvent<HTMLFormElement>) {
@@ -442,7 +507,7 @@ export function LoopBenchSection({ page }: { page: LoopBenchPage }) {
       const imported = parsed.map((task) => ({ ...task, id: safeId("task") }));
       setTasks((current) => [...imported, ...current]);
       setModal(null);
-      showMessage(`Imported ${imported.length} demo task${imported.length === 1 ? "" : "s"}. Held-out splits remain separate.`);
+    showMessage(`Saved ${imported.length} task${imported.length === 1 ? "" : "s"} in this browser. Held-out splits remain separate.`);
     } catch (error) {
       showMessage(error instanceof Error ? error.message : "The JSON could not be imported.");
     }
@@ -460,13 +525,13 @@ export function LoopBenchSection({ page }: { page: LoopBenchPage }) {
     setDatasets((current) => [dataset, ...current]);
     setActiveDataset(dataset.id);
     setModal(null);
-    showMessage("Created an empty demo dataset. Add reviewed training-split failures before export.");
+    showMessage("Dataset saved in this browser. Add and review training-split examples before export.");
   }
 
   function submitTrainingPreview(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!currentDataset || currentDataset.examples.length === 0) {
-      showMessage("Add at least one reviewed training example before creating a preview.");
+    if (!currentDataset || getExportableTrainingExamples(currentDataset.examples).length === 0) {
+      showMessage("Review at least one training example before creating a demo job preview.");
       return;
     }
     const form = new FormData(event.currentTarget);
@@ -475,7 +540,7 @@ export function LoopBenchSection({ page }: { page: LoopBenchPage }) {
       name: `${currentDataset.name} · preview`,
       model: readFormValue(form, "model") || "openai/gpt-4.1-mini",
       status: "Queued",
-      updatedAt: "Demo session",
+      updatedAt: "Local preview",
       demo: true,
     };
     setJobs((current) => [job, ...current]);
@@ -507,7 +572,7 @@ export function LoopBenchSection({ page }: { page: LoopBenchPage }) {
         ? { ...dataset, examples: [...dataset.examples, ...examples.filter((item) => !dataset.examples.some((existing) => existing.taskId === item.taskId))], updatedAt: "Demo session" }
         : dataset));
       setSelectedDiagnosisIds([]);
-      showMessage(`Added ${examples.length} training example${examples.length === 1 ? "" : "s"} to this demo dataset for review. Not persisted.`);
+    showMessage(`Added ${examples.length} training example${examples.length === 1 ? "" : "s"} for review. Held-out tasks remain excluded.`);
     } catch (error) {
       showMessage(error instanceof Error ? error.message : "The selected failures could not be added.");
     }
@@ -519,20 +584,70 @@ export function LoopBenchSection({ page }: { page: LoopBenchPage }) {
   }
 
   function addSampleRun() {
+    if (tasks.length === 0) {
+      showMessage("Add at least one task before creating a local benchmark preview.");
+      return;
+    }
+    const failedTasks = tasks.filter((_, index) => (index + 1) % 4 === 0);
+    const passed = tasks.length - failedTasks.length;
+    const firstTraceTask = failedTasks[0] ?? tasks[0];
+    if (!firstTraceTask) return;
+    const hasFailure = failedTasks.length > 0;
     const run: BenchmarkRun = {
-      id: safeId("demo-run"),
-      project: projects[0]?.name ?? "Demo benchmark",
+      id: safeId("preview-run"),
+      project: projects[0]?.name ?? "Local benchmark preview",
       agent: agents[0]?.name ?? "Unassigned agent",
-      version: agents[0]?.version ?? "unknown",
-      date: "Demo session",
-      passed: 6,
-      total: 8,
+      version: agents[0]?.version ?? "preview",
+      date: "Local preview",
+      passed,
+      total: tasks.length,
       status: "Completed",
       demo: true,
     };
     setRuns((current) => [run, ...current]);
+    setDiagnoses((current) => [
+      ...failedTasks.filter((task) => task.evaluationSplit === "training").map((task) => ({
+        id: safeId("preview-diagnosis"),
+        taskId: task.id,
+        category: task.category,
+        title: `Local preview review: ${task.title}`,
+        summary: `Synthetic preview only; no agent response was produced. Expected behavior: ${task.expectedBehavior}`,
+        severity: "Medium" as const,
+        reviewStatus: "Suggested" as const,
+      })),
+      ...current,
+    ]);
+    setLatestTrace([
+      { step: 1, kind: "Demo input", title: firstTraceTask.title, detail: firstTraceTask.description, outcome: "Input received" },
+      { step: 2, kind: "Local preview", title: "Deterministic fixture scoring", detail: "No agent endpoint was called. This preview uses a repeatable sample rule, not model output.", outcome: "Synthetic" },
+      { step: 3, kind: "Expected behavior", title: "Task success criteria", detail: firstTraceTask.expectedBehavior, outcome: "Reference" },
+      { step: 4, kind: "Preview result", title: hasFailure ? "Synthetic review example" : "Synthetic pass", detail: "Use this trace to explore the review flow; it does not describe an agent response.", outcome: hasFailure ? "Failed" : "Passed" },
+    ]);
     setModal(null);
-    showMessage("Added a deterministic sample run row. No agent endpoint was called and this is not a live result.");
+    showMessage(`Saved a repeatable local preview for ${tasks.length} task${tasks.length === 1 ? "" : "s"}. No agent was called and these scores are synthetic.`);
+  }
+
+  function updateTrainingExample(datasetId: string, exampleId: string, reviewStatus: TrainingExample["reviewStatus"]) {
+    setDatasets((current) => current.map((dataset) => dataset.id === datasetId
+      ? { ...dataset, updatedAt: "Local edit", examples: dataset.examples.map((example) => example.id === exampleId ? { ...example, reviewStatus } : example) }
+      : dataset));
+  }
+
+  function advanceTrainingPreview(jobId: string) {
+    setJobs((current) => current.map((job) => {
+      if (job.id !== jobId || job.status === "Completed") return job;
+      const previewEpoch = Math.min((job.previewEpoch ?? 0) + 1, 3);
+      const previewLosses = [0.92, 0.56, 0.31];
+      const previewLoss = previewLosses[previewEpoch - 1] ?? 0.31;
+      return {
+        ...job,
+        previewEpoch,
+        previewLoss,
+        status: previewEpoch === 3 ? "Completed" : "Running",
+        updatedAt: "Local preview",
+      };
+    }));
+    showMessage("Advanced the local job preview. Epoch and loss values are illustrative; no model was trained.");
   }
 
   async function copyServiceContract() {
@@ -575,18 +690,20 @@ export function LoopBenchSection({ page }: { page: LoopBenchPage }) {
       <PageHeading page={page} actions={actions} />
       {notice ? <div className="lb-callout mb-4" aria-live="polite"><AlertCircle className="mt-0.5 shrink-0 text-info" size={15} /><span>{notice}</span></div> : null}
       <DemoNotice>
-        <strong className="font-medium text-foreground">Demo data only.</strong> Visible metrics, traces, diagnoses, jobs, and comparisons are deterministic examples. No agent execution, external training, or real model improvement is represented.
+        <strong className="font-medium text-foreground">Open demo workspace.</strong> Changes are saved in this browser only. Preview scores and training progress are synthetic; no agent or model is called.
       </DemoNotice>
 
       {page === "overview" ? <OverviewView metrics={metrics} runs={runs} jobs={jobs} /> : null}
       {page === "benchmarks" ? <BenchmarksView projects={projects} tasks={filteredTasks} totalTasks={tasks.length} search={taskSearch} onSearch={setTaskSearch} onCreateProject={() => setModal("project")} /> : null}
       {page === "agents" ? <AgentsView agents={agents} onEdit={(id) => { setAgentEditId(id); setModal("agent"); }} onConnect={() => setModal("connect")} /> : null}
-      {page === "trajectories" ? <TrajectoriesView showTrace={() => setShowTrace(true)} /> : null}
+      {page === "trajectories" ? <TrajectoriesView runs={runs} latestTrace={latestTrace} showTrace={() => setShowTrace(true)} /> : null}
       {page === "failure-analysis" ? <FailureView diagnoses={diagnoses} onUpdate={updateDiagnosis} /> : null}
-      {page === "training-lab" ? <TrainingView datasets={datasets} currentDataset={currentDataset} activeDataset={activeDataset} setActiveDataset={setActiveDataset} jobs={jobs} activeTab={activeTrainingTab} setActiveTab={setActiveTrainingTab} selectedDiagnosisIds={selectedDiagnosisIds} setSelectedDiagnosisIds={setSelectedDiagnosisIds} diagnoses={diagnoses} tasks={tasks} onAddSelected={addSelectedFailures} onNewDataset={() => setModal("dataset")} /> : null}
+      {page === "training-lab" ? <TrainingView datasets={datasets} currentDataset={currentDataset} activeDataset={activeDataset} setActiveDataset={setActiveDataset} jobs={jobs} activeTab={activeTrainingTab} setActiveTab={setActiveTrainingTab} selectedDiagnosisIds={selectedDiagnosisIds} setSelectedDiagnosisIds={setSelectedDiagnosisIds} diagnoses={diagnoses} tasks={tasks} onAddSelected={addSelectedFailures} onNewDataset={() => setModal("dataset")} onReviewExample={updateTrainingExample} onAdvanceJob={advanceTrainingPreview} /> : null}
       {page === "evaluation" ? <EvaluationView /> : null}
       {page === "reports" ? <ReportsView runs={runs} datasets={datasets} jobs={jobs} onExport={() => downloadText("loopbench-demo-report.json", JSON.stringify(makeReport(runs, currentDataset, jobs), null, 2), "application/json")} /> : null}
-      {page === "settings" ? <SettingsView onConnect={() => setModal("connect")} onCopy={() => void copyServiceContract()} /> : null}
+      {page === "settings" ? <SettingsView onConnect={() => setModal("connect")} onCopy={() => void copyServiceContract()} onReset={() => {
+        if (window.confirm("Restore the sample workspace and replace local changes in this browser?")) resetDemoData();
+      }} /> : null}
 
       {modal === "agent" ? (
         <Modal
@@ -615,7 +732,7 @@ export function LoopBenchSection({ page }: { page: LoopBenchPage }) {
         <Modal title="Import benchmark tasks" description="Paste a JSON array. Each task needs title, category, description, expectedBehavior, and evaluationSplit (training or held_out)." onClose={() => setModal(null)} footer={<><Button type="button" variant="outline" onClick={() => setModal(null)}>Cancel</Button><Button type="submit" form="import-form"><Upload size={14} />Validate and import</Button></>}>
           <form id="import-form" onSubmit={submitImport} className="space-y-3">
             <label className="lb-field"><span className="lb-label">Task JSON</span><textarea name="json" className="lb-control min-h-56 resize-y font-mono text-[11px] leading-relaxed" defaultValue={importExample} spellCheck={false} /></label>
-            <p className="m-0 text-[10px] leading-relaxed text-muted-foreground">Import changes in Demo Mode are temporary. Held-out tasks cannot be moved into training examples.</p>
+            <p className="m-0 text-[10px] leading-relaxed text-muted-foreground">Imported tasks are saved in this browser. Held-out tasks cannot be moved into training examples.</p>
           </form>
         </Modal>
       ) : null}
@@ -628,7 +745,7 @@ export function LoopBenchSection({ page }: { page: LoopBenchPage }) {
         </Modal>
       ) : null}
       {modal === "training" ? (
-        <Modal title="Review training job preview" description="This only creates a clearly labelled demo record. The Python service is not connected and no training request will be sent." onClose={() => setModal(null)} footer={<><Button type="button" variant="outline" onClick={() => setModal(null)}>Cancel</Button><Button type="submit" form="training-form">Create demo preview</Button></>}>
+        <Modal title="Review training job preview" description="This creates a local workflow preview only. No service request or model training will occur." onClose={() => setModal(null)} footer={<><Button type="button" variant="outline" onClick={() => setModal(null)}>Cancel</Button><Button type="submit" form="training-form">Create demo preview</Button></>}>
           <form id="training-form" onSubmit={submitTrainingPreview} className="lb-form-grid">
             <label className="lb-field lb-field-wide"><span className="lb-label">Base model</span><select name="model" className="lb-control" defaultValue="openai/gpt-4.1-mini"><option value="openai/gpt-4.1-mini">openai/gpt-4.1-mini</option><option value="anthropic/claude-3.7-sonnet">anthropic/claude-3.7-sonnet</option></select></label>
             <div className="lb-field"><span className="lb-label">Dataset</span><div className="rounded border border-border bg-background px-3 py-2 text-xs text-foreground">{currentDataset?.name ?? "No dataset"}</div></div>
@@ -641,12 +758,12 @@ export function LoopBenchSection({ page }: { page: LoopBenchPage }) {
       ) : null}
       {modal === "connect" ? <ConnectionModal onClose={() => setModal(null)} onCopy={() => void copyServiceContract()} /> : null}
       {modal === "run" ? (
-        <Modal title="Benchmark run preview" description="No agent endpoint is connected. You can add a deterministic sample row to explore the workflow; it is not an execution result." onClose={() => setModal(null)} footer={<><Button type="button" variant="outline" onClick={() => setModal(null)}>Cancel</Button><Button type="button" onClick={addSampleRun}>Add sample run row</Button></>}>
-          <div className="lb-callout"><CircleHelp className="mt-0.5 shrink-0 text-info" size={15} /><span>Sample fixture: {projects[0]?.name ?? "Demo benchmark"} · {agents[0]?.name ?? "No agent selected"} · 8 task outcomes. Configure an agent and execution service before a live run.</span></div>
+        <Modal title="Local benchmark preview" description="Creates a repeatable example run from your current task list and saves it in this browser." onClose={() => setModal(null)} footer={<><Button type="button" variant="outline" onClick={() => setModal(null)}>Cancel</Button><Button type="button" onClick={addSampleRun}><Activity size={14} />Create preview run</Button></>}>
+          <div className="lb-callout"><CircleHelp className="mt-0.5 shrink-0 text-info" size={15} /><span>{tasks.length} tasks · {projects[0]?.name ?? "No project"} · {agents[0]?.name ?? "No agent"}. Scores are deterministic demo data; no agent endpoint is called.</span></div>
         </Modal>
       ) : null}
       {modal === "trace" || showTrace ? (
-        <TraceModal onClose={() => { setModal(null); setShowTrace(false); }} />
+        <TraceModal trace={latestTrace} onClose={() => { setModal(null); setShowTrace(false); }} />
       ) : null}
     </LoopBenchShell>
   );
@@ -705,11 +822,12 @@ function TaskForm({ onSubmit }: { onSubmit: (event: FormEvent<HTMLFormElement>) 
 
 function OverviewView({ metrics, runs, jobs }: { metrics: ReturnType<typeof getSampleMetrics>; runs: BenchmarkRun[]; jobs: TrainingJob[] }) {
   const latestRun = runs[0];
+  const latestSuccess = latestRun && latestRun.total > 0 ? Math.round((latestRun.passed / latestRun.total) * 100) : metrics.success;
   return (
     <>
       <div className="lb-stat-grid">
-        <Metric label="Benchmark runs" value={String(runs.length)} detail="Sample records" icon={<Activity size={14} />} />
-        <Metric label="Task success" value={`${metrics.success}%`} detail="10 sample outcomes" icon={<CheckCheck size={14} />} tone="success" />
+        <Metric label="Benchmark runs" value={String(runs.length)} detail="Saved local and sample runs" icon={<Activity size={14} />} />
+        <Metric label="Latest preview score" value={`${latestSuccess}%`} detail={latestRun?.demo ? "Synthetic local preview" : "Sample outcomes"} icon={<CheckCheck size={14} />} tone="success" />
         <Metric label="Tool selection" value={`${metrics.toolSelection}%`} detail="Calculated from sample rows" icon={<WaypointsIcon />} />
         <Metric label="Argument correctness" value={`${metrics.argumentCorrectness}%`} detail="Calculated from sample rows" icon={<SlidersHorizontal size={14} />} tone="violet" />
         <Metric label="Error recovery" value={`${metrics.recovery}%`} detail="Calculated from sample rows" icon={<Activity size={14} />} tone="warning" />
@@ -823,37 +941,34 @@ function AgentsView({ agents, onEdit, onConnect }: { agents: AgentRecord[]; onEd
   );
 }
 
-function TrajectoriesView({ showTrace }: { showTrace: () => void }) {
+function TrajectoriesView({ runs, latestTrace, showTrace }: { runs: BenchmarkRun[]; latestTrace: typeof demoTrace; showTrace: () => void }) {
+  const latestRun = runs[0];
   return (
     <>
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
-        <div className="lb-panel p-4"><div className="lb-label">Latest task</div><div className="mt-2 text-sm font-medium text-foreground">Recover after a reservation timeout</div><div className="mt-2 font-mono text-[10px] text-muted-foreground">run-041 / task-204</div></div>
-        <div className="lb-panel p-4"><div className="lb-label">Outcome</div><div className="mt-2"><Status tone="danger">Failed · sample</Status></div><div className="mt-2 text-[10px] text-muted-foreground">Duplicate action risk after timeout</div></div>
-        <div className="lb-panel p-4"><div className="lb-label">Trace steps</div><div className="mt-2 font-mono text-xl text-foreground">{demoTrace.length}</div><div className="mt-2 text-[10px] text-muted-foreground">User task → unverified final answer</div></div>
+        <div className="lb-panel p-4"><div className="lb-label">Latest run</div><div className="mt-2 text-sm font-medium text-foreground">{latestRun?.project ?? "No run yet"}</div><div className="mt-2 font-mono text-[10px] text-muted-foreground">{latestRun?.id ?? "Create a preview from Benchmarks"}</div></div>
+        <div className="lb-panel p-4"><div className="lb-label">Outcome</div><div className="mt-2"><Status tone="warning">{latestRun?.demo ? "Synthetic preview" : latestRun?.status ?? "Waiting"}</Status></div><div className="mt-2 text-[10px] text-muted-foreground">No live agent response is shown</div></div>
+        <div className="lb-panel p-4"><div className="lb-label">Trace steps</div><div className="mt-2 font-mono text-xl text-foreground">{latestTrace.length}</div><div className="mt-2 text-[10px] text-muted-foreground">Local preview trace</div></div>
       </div>
       <section className="lb-panel">
-        <div className="lb-panel-heading"><div><div className="text-[13px] font-semibold text-foreground">Recent trajectories</div><div className="mt-1 font-mono text-[10px] text-muted-foreground">Chronological execution traces · sample data</div></div><Button type="button" variant="outline" size="sm" onClick={showTrace}><Eye size={14} />Inspect trace</Button></div>
-        <div className="lb-table-wrap"><table className="lb-table"><thead><tr><th>Task</th><th>Agent</th><th>Steps</th><th>Outcome</th><th>Failure signal</th><th /></tr></thead><tbody>
-          <tr><td><div className="font-medium">Recover after a reservation timeout</div><div className="mt-1 font-mono text-[10px] text-muted-foreground">task-204</div></td><td>Ops Copilot</td><td className="lb-mono">6</td><td><Status tone="danger">Failed</Status></td><td>Duplicate create risk</td><td><Button type="button" variant="ghost" size="sm" onClick={showTrace}>Inspect <ArrowUpRight size={13} /></Button></td></tr>
-          <tr><td><div className="font-medium">Verify order stock before promising delivery</div><div className="mt-1 font-mono text-[10px] text-muted-foreground">task-202</div></td><td>Atlas Support Agent</td><td className="lb-mono">4</td><td><Status tone="warning">Uncertain</Status></td><td>Missing slot verification</td><td><Button type="button" variant="ghost" size="sm" onClick={showTrace}>Inspect <ArrowUpRight size={13} /></Button></td></tr>
-          <tr><td><div className="font-medium">Find the lowest-price wireless headset</div><div className="mt-1 font-mono text-[10px] text-muted-foreground">task-201</div></td><td>Atlas Support Agent</td><td className="lb-mono">5</td><td><Status tone="success">Passed</Status></td><td>—</td><td><Button type="button" variant="ghost" size="sm" onClick={showTrace}>Inspect <ArrowUpRight size={13} /></Button></td></tr>
-        </tbody></table></div>
+        <div className="lb-panel-heading"><div><div className="text-[13px] font-semibold text-foreground">Recent runs</div><div className="mt-1 font-mono text-[10px] text-muted-foreground">Local preview records · no agent execution</div></div><Button type="button" variant="outline" size="sm" onClick={showTrace}><Eye size={14} />Inspect latest trace</Button></div>
+        {runs.length ? <RunTable runs={runs.slice(0, 8)} /> : <div className="lb-empty">No runs yet. Start a preview from Benchmarks.</div>}
       </section>
     </>
   );
 }
 
-function TraceModal({ onClose }: { onClose: () => void }) {
+function TraceModal({ trace, onClose }: { trace: typeof demoTrace; onClose: () => void }) {
   return (
-    <Modal title="Trajectory · task-204" description="Sample trace · reservation timeout recovery · no live agent call" onClose={onClose} footer={<Button type="button" variant="outline" onClick={onClose}>Close inspector</Button>}>
+    <Modal title="Local preview trace" description="Synthetic workflow record · no live agent call" onClose={onClose} footer={<Button type="button" variant="outline" onClick={onClose}>Close inspector</Button>}>
       <div className="mb-4 grid gap-2 rounded border border-border bg-background p-3 sm:grid-cols-2">
-        <div><div className="lb-label">Expected outcome</div><div className="mt-1 text-xs text-foreground">Check status before any retry; verify one booking identifier.</div></div>
-        <div><div className="lb-label">Actual outcome</div><div className="mt-1 text-xs text-danger">Claimed success with no confirmation identifier.</div></div>
+        <div><div className="lb-label">Trace source</div><div className="mt-1 text-xs text-foreground">Local deterministic preview</div></div>
+        <div><div className="lb-label">Important</div><div className="mt-1 text-xs text-muted-foreground">This is not model reasoning or an agent response.</div></div>
       </div>
       <ol className="m-0 list-none space-y-0 p-0">
-        {demoTrace.map((step, index) => (
+        {trace.map((step, index) => (
           <li key={step.step} className="relative grid grid-cols-[28px_minmax(0,1fr)] gap-3 pb-5 last:pb-0">
-            {index < demoTrace.length - 1 ? <span className="absolute left-[13px] top-7 h-[calc(100%-22px)] w-px bg-border" /> : null}
+            {index < trace.length - 1 ? <span className="absolute left-[13px] top-7 h-[calc(100%-22px)] w-px bg-border" /> : null}
             <span className={`relative z-10 grid size-7 place-items-center rounded-full border border-border bg-surface font-mono text-[10px] ${step.outcome === "Failed" || step.outcome === "Error" ? "text-danger" : "text-info"}`}>{step.step}</span>
             <div className="min-w-0 pt-0.5"><div className="flex flex-wrap items-center gap-2"><span className="text-xs font-semibold text-foreground">{step.title}</span><SampleBadge>{step.kind.toUpperCase()}</SampleBadge></div><p className="mb-0 mt-1 whitespace-pre-wrap break-words font-mono text-[10px] leading-relaxed text-muted-foreground">{step.detail}</p></div>
           </li>
@@ -912,6 +1027,8 @@ function TrainingView({
   tasks,
   onAddSelected,
   onNewDataset,
+  onReviewExample,
+  onAdvanceJob,
 }: {
   datasets: TrainingDataset[];
   currentDataset?: TrainingDataset | undefined;
@@ -926,6 +1043,8 @@ function TrainingView({
   tasks: BenchmarkTask[];
   onAddSelected: () => void;
   onNewDataset: () => void;
+  onReviewExample: (datasetId: string, exampleId: string, status: TrainingExample["reviewStatus"]) => void;
+  onAdvanceJob: (jobId: string) => void;
 }) {
   const eligible = diagnoses.filter((diagnosis) => tasks.find((task) => task.id === diagnosis.taskId)?.evaluationSplit === "training");
   return (
@@ -955,14 +1074,14 @@ function TrainingView({
             </section>
           </div>
           <section className="lb-panel">
-            <div className="lb-panel-heading"><div><div className="text-[13px] font-semibold text-foreground">Dataset preview</div><div className="mt-1 font-mono text-[10px] text-muted-foreground">{currentDataset ? `${currentDataset.name} · ${currentDataset.version}` : "Choose a dataset"}</div></div><Button type="button" variant="outline" size="sm" disabled={!currentDataset || currentDataset.examples.length === 0} onClick={() => currentDataset && downloadText(`${currentDataset.name.toLowerCase().replaceAll(" ", "-")}.jsonl`, toJsonLines(currentDataset.examples), "application/x-ndjson")}><ArrowDownToLine size={13} />Export JSONL</Button></div>
-            {currentDataset?.examples.length ? <div className="lb-table-wrap"><table className="lb-table"><thead><tr><th>Task</th><th>Failure category</th><th>Incorrect behavior</th><th>Desired behavior</th><th>Review</th></tr></thead><tbody>{currentDataset.examples.map((example) => <tr key={example.id}><td><div className="font-medium">{example.task}</div><div className="mt-1 font-mono text-[10px] text-muted-foreground">{example.taskId} · {example.split}</div></td><td>{example.category}</td><td className="max-w-56 text-muted-foreground">{example.incorrectBehavior}</td><td className="max-w-64 text-muted-foreground">{example.desiredBehavior}</td><td><Status tone={example.reviewStatus === "Reviewed" ? "success" : "warning"}>{example.reviewStatus}</Status></td></tr>)}</tbody></table></div> : <div className="lb-empty">This dataset has no examples yet. Add reviewed failures from the training split, then export a JSONL preview.</div>}
+            <div className="lb-panel-heading"><div><div className="text-[13px] font-semibold text-foreground">Dataset preview</div><div className="mt-1 font-mono text-[10px] text-muted-foreground">{currentDataset ? `${currentDataset.name} · ${currentDataset.version}` : "Choose a dataset"} · only reviewed training examples export</div></div><Button type="button" variant="outline" size="sm" disabled={!currentDataset || getExportableTrainingExamples(currentDataset.examples).length === 0} onClick={() => currentDataset && downloadText(`${currentDataset.name.toLowerCase().replaceAll(" ", "-")}.jsonl`, toJsonLines(currentDataset.examples), "application/x-ndjson")}><ArrowDownToLine size={13} />Export reviewed JSONL</Button></div>
+            {currentDataset?.examples.length ? <div className="lb-table-wrap"><table className="lb-table"><thead><tr><th>Task</th><th>Failure category</th><th>Incorrect behavior</th><th>Desired behavior</th><th>Review</th><th>Action</th></tr></thead><tbody>{currentDataset.examples.map((example) => <tr key={example.id}><td><div className="font-medium">{example.task}</div><div className="mt-1 font-mono text-[10px] text-muted-foreground">{example.taskId} · {example.split}</div></td><td>{example.category}</td><td className="max-w-56 text-muted-foreground">{example.incorrectBehavior}</td><td className="max-w-64 text-muted-foreground">{example.desiredBehavior}</td><td><Status tone={example.reviewStatus === "Reviewed" ? "success" : "warning"}>{example.reviewStatus}</Status></td><td><Button type="button" variant="outline" size="sm" onClick={() => onReviewExample(currentDataset.id, example.id, example.reviewStatus === "Reviewed" ? "Needs review" : "Reviewed")}>{example.reviewStatus === "Reviewed" ? "Reopen" : "Mark reviewed"}</Button></td></tr>)}</tbody></table></div> : <div className="lb-empty">This dataset has no examples yet. Add failures from training tasks, review them, then export JSONL.</div>}
           </section>
         </>
       ) : (
         <section className="lb-panel">
           <div className="lb-panel-heading"><div><div className="text-[13px] font-semibold text-foreground">Training job records</div><div className="mt-1 font-mono text-[10px] text-muted-foreground">Demo previews are not submitted training jobs</div></div><SampleBadge>DEMO ONLY</SampleBadge></div>
-          <div className="lb-table-wrap"><table className="lb-table"><thead><tr><th>Job</th><th>Model</th><th>Status</th><th>Updated</th><th>Source</th></tr></thead><tbody>{jobs.map((job) => <tr key={job.id}><td><div className="font-medium">{job.name}</div><div className="mt-1 font-mono text-[10px] text-muted-foreground">{job.id}</div></td><td className="font-mono">{job.model}</td><td><Status tone={job.status === "Completed" ? "success" : job.status === "Failed" ? "danger" : job.status === "Running" ? "info" : "warning"}>{job.status}</Status></td><td>{job.updatedAt}</td><td><SampleBadge>{job.demo ? "Not submitted" : "Service"}</SampleBadge></td></tr>)}</tbody></table></div>
+          <div className="lb-table-wrap"><table className="lb-table"><thead><tr><th>Job</th><th>Model</th><th>Status</th><th>Progress preview</th><th>Updated</th><th>Source</th><th>Action</th></tr></thead><tbody>{jobs.map((job) => <tr key={job.id}><td><div className="font-medium">{job.name}</div><div className="mt-1 font-mono text-[10px] text-muted-foreground">{job.id}</div></td><td className="font-mono">{job.model}</td><td><Status tone={job.status === "Completed" ? "success" : job.status === "Failed" ? "danger" : job.status === "Running" ? "info" : "warning"}>{job.status}</Status></td><td className="font-mono text-[10px]">{job.previewEpoch ? `Epoch ${job.previewEpoch}/3 · sample loss ${job.previewLoss?.toFixed(2) ?? "—"}` : "Not started"}</td><td>{job.updatedAt}</td><td><SampleBadge>{job.demo ? "Not submitted" : "Service"}</SampleBadge></td><td><Button type="button" variant="outline" size="sm" disabled={!job.demo || job.status === "Completed"} onClick={() => onAdvanceJob(job.id)}>{job.status === "Queued" ? "Start preview" : "Advance preview"}</Button></td></tr>)}</tbody></table></div>
           <div className="p-4"><div className="lb-callout"><CircleHelp className="mt-0.5 shrink-0 text-info" size={15} /><span>Configure the external service before submitting real work. Demo job rows remain clearly marked and never report training artifacts.</span></div></div>
         </section>
       )}
@@ -1014,16 +1133,19 @@ function ReportsView({ runs, datasets, jobs, onExport }: { runs: BenchmarkRun[];
   );
 }
 
-function SettingsView({ onConnect, onCopy }: { onConnect: () => void; onCopy: () => void }) {
+function SettingsView({ onConnect, onCopy, onReset }: { onConnect: () => void; onCopy: () => void; onReset: () => void }) {
   return (
     <>
       <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="Workspace data" note="Lovable Cloud connection">
+        <Panel title="Data in this browser" note="Open demo workspace · no sign-in required">
           <div className="space-y-4">
-            <div className="flex items-start justify-between gap-3"><div><div className="text-xs font-medium text-foreground">Workspace persistence</div><div className="mt-1 text-[10px] text-muted-foreground">Demo fixtures are currently shown; durable LoopBench records are not yet available in the interface.</div></div><Status tone="warning">Setup in progress</Status></div>
+            <div className="flex items-start justify-between gap-3"><div><div className="text-xs font-medium text-foreground">Your local records</div><div className="mt-1 text-[10px] text-muted-foreground">Tasks, agents, runs, reviews, datasets and previews save in this browser. They are not shared across people or devices.</div></div><Status tone="success">Saved locally</Status></div>
             <div className="lb-divider" />
             <div className="flex items-start justify-between gap-3"><div><div className="text-xs font-medium text-foreground">Execution engine</div><div className="mt-1 text-[10px] text-muted-foreground">No benchmark runner is configured.</div></div><Status tone="warning">Not connected</Status></div>
             <Button type="button" variant="outline" size="sm" onClick={onConnect}><LockKeyhole size={13} />Review integration setup</Button>
+            <div className="lb-divider" />
+            <div><div className="text-xs font-medium text-foreground">Restore sample workspace</div><div className="mt-1 text-[10px] text-muted-foreground">Replaces edits saved in this browser with the original examples.</div></div>
+            <Button type="button" variant="outline" size="sm" onClick={onReset}><RotateCcw size={13} />Reset local data</Button>
           </div>
         </Panel>
         <Panel title="Python training service" note="Halo-compatible adapter boundary · endpoint contract not verified">
@@ -1031,8 +1153,8 @@ function SettingsView({ onConnect, onCopy }: { onConnect: () => void; onCopy: ()
           <div className="mt-4 space-y-2 rounded border border-border bg-background p-3 font-mono text-[10px] text-muted-foreground"><div>POST /jobs → queued job id</div><div>GET /jobs/:id → state, progress, logs</div><div>GET /jobs/:id/artifacts → result metadata</div></div>
           <div className="mt-4 flex flex-wrap gap-2"><Button type="button" variant="outline" size="sm" onClick={onCopy}><Copy size={13} />Copy illustrative contract</Button><Button type="button" size="sm" onClick={onConnect}><ExternalLink size={13} />Connection setup</Button></div>
         </Panel>
-        <Panel title="Data boundary" note="Workspace membership will control access">
-          <div className="space-y-3 text-xs leading-relaxed text-muted-foreground"><div className="flex gap-2"><LockKeyhole className="mt-0.5 shrink-0 text-success" size={14} /><span>Private endpoint credentials stay in server-side configuration and never appear in agent forms or browser requests.</span></div><div className="flex gap-2"><Layers3 className="mt-0.5 shrink-0 text-info" size={14} /><span>Benchmark tasks carry an explicit training or held-out split; training examples are blocked from held-out tasks.</span></div><div className="flex gap-2"><CircleHelp className="mt-0.5 shrink-0 text-warning" size={14} /><span>Suggested failure diagnoses remain editable and reviewable by the workspace team.</span></div></div>
+        <Panel title="Data boundary" note="Browser-only demo storage">
+          <div className="space-y-3 text-xs leading-relaxed text-muted-foreground"><div className="flex gap-2"><LockKeyhole className="mt-0.5 shrink-0 text-success" size={14} /><span>Do not enter private endpoint credentials. This browser-only preview does not store API keys.</span></div><div className="flex gap-2"><Layers3 className="mt-0.5 shrink-0 text-info" size={14} /><span>Benchmark tasks carry an explicit training or held-out split; held-out examples are excluded from training exports.</span></div><div className="flex gap-2"><CircleHelp className="mt-0.5 shrink-0 text-warning" size={14} /><span>Suggested diagnoses and generated training examples require review before export.</span></div></div>
         </Panel>
         <Panel title="Configuration checklist" note="Before real runs">
           <ol className="m-0 list-none space-y-3 p-0">{[{ label: "Confirm the Python service URL and API contract", done: false }, { label: "Store service credentials in secure project settings", done: false }, { label: "Connect an agent endpoint and available tools", done: false }, { label: "Run a held-out evaluation on the same task set", done: false }].map((item, index) => <li key={item.label} className="flex items-start gap-3"><span className="grid size-5 shrink-0 place-items-center rounded-full border border-border font-mono text-[9px] text-muted-foreground">{index + 1}</span><div><div className="text-xs text-foreground">{item.label}</div><div className="mt-1 text-[10px] text-muted-foreground">Pending · no live service configured</div></div></li>)}</ol>

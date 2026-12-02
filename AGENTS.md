@@ -28,3 +28,6 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## App architecture decisions
+- Keep anonymous MVP workspace records in browser localStorage behind effects and event handlers until shared persistence is implemented, so anyone can test without an account.
